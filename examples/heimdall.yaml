@@ -1,0 +1,102 @@
+# Heimdall Configuration Example
+#
+# This file demonstrates all available configuration options.
+# Copy and modify for your environment.
+
+version: "1.0"
+
+# Server settings
+server:
+  port: 3000              # Currently unused (Heimdall uses stdio transport)
+  log_level: "info"        # Options: debug, info, warn, error
+                           # All logs go to stderr (stdout is reserved for MCP)
+
+# Default settings inherited by all databases unless overridden
+defaults:
+  read_timeout: "30s"      # Maximum time a query can run before being cancelled
+  max_rows: 1000           # Row limit injected into SELECT queries
+
+databases:
+  # ─── PostgreSQL with full governance ───────────────────────────────
+  - id: finance_db
+    type: postgres
+    # DSN supports environment variable expansion
+    dsn: "postgres://${DB_USER}:${DB_PASS}@localhost:5432/finance?sslmode=disable"
+
+    # Only these SQL operations are permitted (default: [SELECT])
+    # Options: SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER
+    allowed_operations:
+      - SELECT
+      - INSERT
+      - UPDATE
+      # DELETE, DROP, ALTER are implicitly denied
+
+    # Table allow-list: only these tables are accessible
+    # Omit or leave empty to allow all tables
+    allow_list:
+      - transactions
+      - accounts
+      - categories
+
+    # Data masking rules applied before results reach the AI model
+    masking:
+      salt: "change-me-to-a-random-secret"  # Used for deterministic hashing
+      rules:
+        - table: accounts
+          column: ssn
+          action: redact    # Value replaced with [REDACTED]
+        - table: accounts
+          column: email
+          action: hash      # Value replaced with salted SHA-256 hash
+        - table: transactions
+          column: account_id
+          action: hash
+
+    # Custom MCP resource endpoints for pre-defined queries
+    resources:
+      - name: daily_summary
+        description: "Daily transaction totals"
+        sql: "SELECT DATE(created_at) as day, COUNT(*) as count, SUM(amount) as total FROM transactions GROUP BY DATE(created_at) ORDER BY day DESC LIMIT 30"
+      - name: account_overview
+        description: "Account summary statistics"
+        sql: "SELECT COUNT(*) as total_accounts, SUM(balance) as total_balance FROM accounts"
+
+    # Override defaults for this database
+    read_timeout: "5s"
+    max_rows: 200
+
+  # ─── SQLite for local/dev use ──────────────────────────────────────
+  - id: local_db
+    type: sqlite
+    dsn: "file:./data/app.db"
+
+    # Read-only: connection will be set to PRAGMA query_only = ON
+    allowed_operations:
+      - SELECT
+
+    # No allow_list = all tables accessible
+    # No masking = all data returned as-is
+    # No overrides = inherits defaults (30s timeout, 1000 max rows)
+
+  # ─── MySQL analytics database ─────────────────────────────────────
+  # - id: analytics_db
+  #   type: mysql
+  #   dsn: "${MYSQL_USER}:${MYSQL_PASS}@tcp(localhost:3306)/analytics"
+  #   allowed_operations:
+  #     - SELECT
+
+  # ─── SQL Server (MSSQL) ───────────────────────────────────────────
+  # - id: reporting_db
+  #   type: mssql
+  #   dsn: "sqlserver://user:pass@localhost:1433?database=reporting"
+  #   allowed_operations:
+  #     - SELECT
+  #   max_rows: 500    # Uses SELECT TOP N syntax automatically
+
+  # ─── Oracle ────────────────────────────────────────────────────────
+  # - id: legacy_db
+  #   type: oracle
+  #   dsn: "oracle://user:pass@localhost:1521/ORCL"
+  #   allowed_operations:
+  #     - SELECT
+  #   max_rows: 500    # Uses FETCH FIRST N ROWS ONLY syntax automatically

@@ -1,0 +1,6 @@
+version: "1.0"
+
+databases:
+  - id: my_db
+    type: sqlite
+    dsn: "file:test.db"

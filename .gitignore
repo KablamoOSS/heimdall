@@ -1,0 +1,6 @@
+/heimdall
+*.exe
+.env
+/vendor/
+.claude/
+.idea/

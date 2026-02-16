@@ -1,0 +1,40 @@
+version: "1.0"
+
+server:
+  port: 8080
+  log_level: debug
+
+defaults:
+  read_timeout: "10s"
+  max_rows: 500
+
+databases:
+  - id: finance_db
+    type: postgres
+    dsn: "postgres://user:pass@localhost:5432/finance"
+    allowed_operations:
+      - SELECT
+      - INSERT
+      - UPDATE
+    allow_list:
+      - transactions
+      - accounts
+    masking:
+      salt: "my-secret-salt"
+      rules:
+        - table: accounts
+          column: ssn
+          action: redact
+        - table: accounts
+          column: email
+          action: hash
+    read_timeout: "5s"
+    max_rows: 200
+
+  - id: analytics_db
+    type: mysql
+    dsn: "user:pass@tcp(localhost:3306)/analytics"
+    allowed_operations:
+      - SELECT
+    masking:
+      rules: []
